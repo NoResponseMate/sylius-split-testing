@@ -19,6 +19,8 @@ on:
 
 env:
     GITHUB_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+    # Repository prefix for split packages (set to empty string for production)
+    SPLIT_REPO_PREFIX: 'split-'
 
 jobs:
     prepare:
@@ -96,14 +98,15 @@ jobs:
                 env:
                     TARGET_BRANCH: ${{ needs.prepare.outputs.branch }}
                     TARGET_TAG: ${{ needs.prepare.outputs.tag }}
+                    TARGET_REPO: ${{ env.SPLIT_REPO_PREFIX }}${{ matrix.package.repository }}
                 run: |
                     SHA=$(./splitsh-lite --prefix=${{ matrix.package.directory }} --target=refs/heads/split-${{ matrix.package.name }})
 
                     # Push branch
-                    git push "https://${{ env.GITHUB_TOKEN }}@github.com/Sylius/${{ matrix.package.repository }}.git" "$SHA:refs/heads/$TARGET_BRANCH" -f
+                    git push "https://${{ env.GITHUB_TOKEN }}@github.com/NoResponseMate/${TARGET_REPO}.git" "$SHA:refs/heads/$TARGET_BRANCH" -f
 
                     # Push tag if provided
                     if [ -n "$TARGET_TAG" ]; then
                         git tag -f "$TARGET_TAG" "$SHA"
-                        git push "https://${{ env.GITHUB_TOKEN }}@github.com/Sylius/${{ matrix.package.repository }}.git" "refs/tags/$TARGET_TAG" -f
+                        git push "https://${{ env.GITHUB_TOKEN }}@github.com/NoResponseMate/${TARGET_REPO}.git" "refs/tags/$TARGET_TAG" -f
                     fi
