@@ -1,0 +1,109 @@
+name: 'Packages Split'
+
+on:
+    push:
+        branches:
+            - '[0-9]+.[0-9]+'
+        tags:
+            - 'v*'
+    workflow_dispatch:
+        inputs:
+            branch:
+                description: 'Branch to split from'
+                required: true
+                type: string
+            tag:
+                description: 'Tag to create on split repositories (optional, leave empty for branch-only sync)'
+                required: false
+                type: string
+
+env:
+    GITHUB_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+
+jobs:
+    prepare:
+        name: Prepare split configuration
+        runs-on: ubuntu-latest
+        steps:
+            -   uses: actions/checkout@v4
+
+            -   name: Validate inputs and determine targets
+                id: config
+                run: |
+                    if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+                        BRANCH="${{ github.event.inputs.branch }}"
+                        TAG="${{ github.event.inputs.tag }}"
+
+                        # Validate branch and tag match if tag is provided
+                        if [ -n "$TAG" ]; then
+                            TAG_BRANCH=$(echo "$TAG" | sed -E 's/^v?([0-9]+\.[0-9]+).*/\1/')
+                            if [ "$TAG_BRANCH" != "$BRANCH" ]; then
+                                echo "::error::Tag '$TAG' does not match branch '$BRANCH'. Expected tag to start with 'v$BRANCH'."
+                                exit 1
+                            fi
+                        fi
+                    elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
+                        TAG="${GITHUB_REF#refs/tags/}"
+                        BRANCH=$(echo "$TAG" | sed -E 's/^v?([0-9]+\.[0-9]+).*/\1/')
+                    else
+                        BRANCH="${GITHUB_REF#refs/heads/}"
+                        TAG=""
+                    fi
+
+                    echo "branch=$BRANCH" >> $GITHUB_OUTPUT
+                    echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+            -   name: Generate packages matrix
+                id: matrix
+                run: |
+                    echo "packages=$(php .github/scripts/generate-split-matrix.php)" >> $GITHUB_OUTPUT
+
+        outputs:
+            branch: ${{ steps.config.outputs.branch }}
+            tag: ${{ steps.config.outputs.tag }}
+            packages: ${{ steps.matrix.outputs.packages }}
+
+    split_packages:
+        needs: prepare
+        name: Split ${{ matrix.package.name }}
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            max-parallel: 20
+            matrix:
+                package: ${{ fromJson(needs.prepare.outputs.packages) }}
+
+        steps:
+            -   uses: actions/checkout@v4
+                with:
+                    fetch-depth: 0
+                    ref: ${{ needs.prepare.outputs.branch }}
+
+            -   name: Cache splitsh-lite
+                id: cache-splitsh
+                uses: actions/cache@v4
+                with:
+                    path: ./splitsh-lite
+                    key: ${{ runner.os }}-splitsh-lite-v2.0.0
+
+            -   name: Install splitsh-lite
+                if: steps.cache-splitsh.outputs.cache-hit != 'true'
+                run: |
+                    curl -sL https://github.com/splitsh/lite/releases/download/v2.0.0/lite_linux_amd64.tar.gz | tar xz
+                    chmod +x splitsh-lite
+
+            -   name: Split and push package
+                env:
+                    TARGET_BRANCH: ${{ needs.prepare.outputs.branch }}
+                    TARGET_TAG: ${{ needs.prepare.outputs.tag }}
+                run: |
+                    SHA=$(./splitsh-lite --prefix=${{ matrix.package.directory }} --target=refs/heads/split-${{ matrix.package.name }})
+
+                    # Push branch
+                    git push "https://${{ env.GITHUB_TOKEN }}@github.com/Sylius/${{ matrix.package.repository }}.git" "$SHA:refs/heads/$TARGET_BRANCH" -f
+
+                    # Push tag if provided
+                    if [ -n "$TARGET_TAG" ]; then
+                        git tag -f "$TARGET_TAG" "$SHA"
+                        git push "https://${{ env.GITHUB_TOKEN }}@github.com/Sylius/${{ matrix.package.repository }}.git" "refs/tags/$TARGET_TAG" -f
+                    fi
