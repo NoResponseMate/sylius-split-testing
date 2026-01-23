@@ -4,11 +4,11 @@ on:
     workflow_dispatch:
         inputs:
             branch:
-                description: 'Branch to push to split repos. If tag also specified, tag is used for checkout.'
+                description: 'Branch to checkout and split. Ignored if tag is specified. At least one required.'
                 required: false
                 type: string
             tag:
-                description: 'Tag to checkout and push to split repos. At least one of branch/tag required.'
+                description: 'Tag to checkout and split. Takes priority over branch. At least one required.'
                 required: false
                 type: string
 
@@ -125,15 +125,12 @@ jobs:
 
                     REMOTE_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${TARGET_REPO}.git"
 
-                    # Push branch if specified
-                    if [ -n "$TARGET_BRANCH" ]; then
-                        echo "Pushing to branch $TARGET_BRANCH"
-                        git push "$REMOTE_URL" "$SHA:refs/heads/$TARGET_BRANCH" -f
-                    fi
-
-                    # Push tag if specified
+                    # Tag takes priority - if specified, push only the tag
                     if [ -n "$TARGET_TAG" ]; then
                         echo "Pushing tag $TARGET_TAG"
                         git tag -f "$TARGET_TAG" "$SHA"
                         git push "$REMOTE_URL" "refs/tags/$TARGET_TAG" -f
+                    elif [ -n "$TARGET_BRANCH" ]; then
+                        echo "Pushing to branch $TARGET_BRANCH"
+                        git push "$REMOTE_URL" "$SHA:refs/heads/$TARGET_BRANCH" -f
                     fi
