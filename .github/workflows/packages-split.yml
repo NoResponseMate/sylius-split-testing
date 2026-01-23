@@ -26,33 +26,46 @@ jobs:
         steps:
             -   uses: actions/checkout@v4
 
-            -   name: Validate inputs and determine targets
+            -   name: Validate inputs
+                if: github.event_name == 'workflow_dispatch'
+                run: |
+                    BRANCH="${{ github.event.inputs.branch }}"
+                    TAG="${{ github.event.inputs.tag }}"
+
+                    # Validate at least one is specified
+                    if [ -z "$BRANCH" ] && [ -z "$TAG" ]; then
+                        echo "::error::At least one of 'branch' or 'tag' must be specified."
+                        exit 1
+                    fi
+
+                    # Validate that specified ref exists (tag takes priority)
+                    if [ -n "$TAG" ]; then
+                        if ! git ls-remote --tags origin "$TAG" | grep -q "$TAG"; then
+                            echo "::error::Tag '$TAG' does not exist."
+                            exit 1
+                        fi
+                        echo "✓ Tag '$TAG' exists"
+                    else
+                        if ! git ls-remote --heads origin "$BRANCH" | grep -q "$BRANCH"; then
+                            echo "::error::Branch '$BRANCH' does not exist."
+                            exit 1
+                        fi
+                        echo "✓ Branch '$BRANCH' exists"
+                    fi
+
+            -   name: Determine targets
                 id: config
                 run: |
                     if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
                         BRANCH="${{ github.event.inputs.branch }}"
                         TAG="${{ github.event.inputs.tag }}"
 
-                        # Validate at least one is specified
-                        if [ -z "$BRANCH" ] && [ -z "$TAG" ]; then
-                            echo "::error::At least one of 'branch' or 'tag' must be specified."
-                            exit 1
-                        fi
-
-                        # Validate that specified ref exists
                         if [ -n "$TAG" ]; then
-                            if ! git ls-remote --tags origin "$TAG" | grep -q "$TAG"; then
-                                echo "::error::Tag '$TAG' does not exist."
-                                exit 1
-                            fi
                             CHECKOUT_REF="$TAG"
                         else
-                            if ! git ls-remote --heads origin "$BRANCH" | grep -q "$BRANCH"; then
-                                echo "::error::Branch '$BRANCH' does not exist."
-                                exit 1
-                            fi
                             CHECKOUT_REF="$BRANCH"
                         fi
+                    # additional handling of push events
                     elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
                         TAG="${GITHUB_REF#refs/tags/}"
                         BRANCH=""
