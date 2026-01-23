@@ -1,11 +1,6 @@
 name: 'Packages Split'
 
 on:
-    push:
-        branches:
-            - '[0-9]+.[0-9]+'
-        tags:
-            - 'v*'
     workflow_dispatch:
         inputs:
             branch:
