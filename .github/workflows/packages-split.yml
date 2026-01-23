@@ -13,7 +13,6 @@ on:
                 type: string
 
 env:
-    GITHUB_TOKEN: ${{ secrets.SPLIT_TOKEN }}
     # Organization/user for split repositories (change to 'Sylius' for production)
     SPLIT_ORG: 'NoResponseMate'
     # Repository prefix for split packages (set to empty string for production)
@@ -59,26 +58,18 @@ jobs:
                     if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
                         BRANCH="${{ github.event.inputs.branch }}"
                         TAG="${{ github.event.inputs.tag }}"
-
-                        if [ -n "$TAG" ]; then
-                            CHECKOUT_REF="$TAG"
-                        else
-                            CHECKOUT_REF="$BRANCH"
-                        fi
-                    # additional handling of push events
                     elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
-                        TAG="${GITHUB_REF#refs/tags/}"
+                        # Push event with tag
                         BRANCH=""
-                        CHECKOUT_REF="$TAG"
+                        TAG="${GITHUB_REF#refs/tags/}"
                     else
+                        # Push event with branch
                         BRANCH="${GITHUB_REF#refs/heads/}"
                         TAG=""
-                        CHECKOUT_REF="$BRANCH"
                     fi
 
                     echo "branch=$BRANCH" >> $GITHUB_OUTPUT
                     echo "tag=$TAG" >> $GITHUB_OUTPUT
-                    echo "checkout_ref=$CHECKOUT_REF" >> $GITHUB_OUTPUT
 
             -   name: Generate packages matrix
                 id: matrix
@@ -88,7 +79,6 @@ jobs:
         outputs:
             branch: ${{ steps.config.outputs.branch }}
             tag: ${{ steps.config.outputs.tag }}
-            checkout_ref: ${{ steps.config.outputs.checkout_ref }}
             packages: ${{ steps.matrix.outputs.packages }}
 
     split_packages:
@@ -105,7 +95,7 @@ jobs:
             -   uses: actions/checkout@v4
                 with:
                     fetch-depth: 0
-                    ref: ${{ needs.prepare.outputs.checkout_ref }}
+                    ref: ${{ needs.prepare.outputs.tag || needs.prepare.outputs.branch }}
                     persist-credentials: false
 
             -   name: Cache splitsh-lite
