@@ -19,6 +19,8 @@ on:
 
 env:
     GITHUB_TOKEN: ${{ secrets.SPLIT_TOKEN }}
+    # Organization/user for split repositories (change to 'Sylius' for production)
+    SPLIT_ORG: 'NoResponseMate'
     # Repository prefix for split packages (set to empty string for production)
     SPLIT_REPO_PREFIX: 'split-'
 
@@ -86,27 +88,44 @@ jobs:
                 uses: actions/cache@v4
                 with:
                     path: ./splitsh-lite
-                    key: ${{ runner.os }}-splitsh-lite-v2.0.0
+                    key: ${{ runner.os }}-splitsh-lite-v1.0.1
 
             -   name: Install splitsh-lite
                 if: steps.cache-splitsh.outputs.cache-hit != 'true'
                 run: |
-                    curl -sL https://github.com/splitsh/lite/releases/download/v2.0.0/lite_linux_amd64.tar.gz | tar xz
+                    curl -L -o splitsh-lite.tar.gz https://github.com/splitsh/lite/releases/download/v1.0.1/lite_linux_amd64.tar.gz
+                    tar -xzf splitsh-lite.tar.gz
                     chmod +x splitsh-lite
+                    rm splitsh-lite.tar.gz
+
+            -   name: Ensure target repository exists
+                env:
+                    GH_TOKEN: ${{ env.GITHUB_TOKEN }}
+                    TARGET_REPO: ${{ env.SPLIT_ORG }}/${{ env.SPLIT_REPO_PREFIX }}${{ matrix.package.repository }}
+                run: |
+                    if ! gh repo view "$TARGET_REPO" &>/dev/null; then
+                        echo "Creating repository $TARGET_REPO"
+                        gh repo create "$TARGET_REPO" --public
+                    else
+                        echo "Repository $TARGET_REPO already exists"
+                    fi
 
             -   name: Split and push package
                 env:
                     TARGET_BRANCH: ${{ needs.prepare.outputs.branch }}
                     TARGET_TAG: ${{ needs.prepare.outputs.tag }}
-                    TARGET_REPO: ${{ env.SPLIT_REPO_PREFIX }}${{ matrix.package.repository }}
+                    TARGET_REPO: ${{ env.SPLIT_ORG }}/${{ env.SPLIT_REPO_PREFIX }}${{ matrix.package.repository }}
+                    PUSH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
                 run: |
                     SHA=$(./splitsh-lite --prefix=${{ matrix.package.directory }} --target=refs/heads/split-${{ matrix.package.name }})
 
+                    REMOTE_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${TARGET_REPO}.git"
+
                     # Push branch
-                    git push "https://${{ env.GITHUB_TOKEN }}@github.com/NoResponseMate/${TARGET_REPO}.git" "$SHA:refs/heads/$TARGET_BRANCH" -f
+                    git push "$REMOTE_URL" "$SHA:refs/heads/$TARGET_BRANCH" -f
 
                     # Push tag if provided
                     if [ -n "$TARGET_TAG" ]; then
                         git tag -f "$TARGET_TAG" "$SHA"
-                        git push "https://${{ env.GITHUB_TOKEN }}@github.com/NoResponseMate/${TARGET_REPO}.git" "refs/tags/$TARGET_TAG" -f
+                        git push "$REMOTE_URL" "refs/tags/$TARGET_TAG" -f
                     fi
