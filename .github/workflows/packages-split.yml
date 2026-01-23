@@ -99,19 +99,6 @@ jobs:
                     chmod +x splitsh-lite
                     rm splitsh-lite.tar.gz
 
-            -   name: Debug token and permissions
-                env:
-                    GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
-                run: |
-                    echo "Checking token validity..."
-                    gh auth status
-                    echo ""
-                    echo "Token user:"
-                    gh api user --jq '.login'
-                    echo ""
-                    echo "Token scopes:"
-                    curl -sS -H "Authorization: token $GH_TOKEN" https://api.github.com/rate_limit -I | grep -i x-oauth-scopes || echo "Could not determine scopes"
-
             -   name: Ensure target repository exists
                 env:
                     GH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
