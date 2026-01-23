@@ -136,10 +136,10 @@ jobs:
 
                     REMOTE_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${TARGET_REPO}.git"
 
-                    # Tag takes priority - if specified, push only the tag
+                    # Tag takes priority - if specified, push only the tag (lightweight, no message)
                     if [ -n "$TARGET_TAG" ]; then
                         echo "Pushing tag $TARGET_TAG"
-                        git tag -f "$TARGET_TAG" "$SHA"
+                        git update-ref "refs/tags/$TARGET_TAG" "$SHA"
                         git push "$REMOTE_URL" "refs/tags/$TARGET_TAG" -f
                     elif [ -n "$TARGET_BRANCH" ]; then
                         echo "Pushing to branch $TARGET_BRANCH"
