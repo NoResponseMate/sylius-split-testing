@@ -83,7 +83,7 @@ jobs:
 
     split_packages:
         needs: prepare
-        name: Split ${{ matrix.package.name }}
+        name: Split ${{ matrix.package.repository }}
         runs-on: ubuntu-latest
         strategy:
             fail-fast: false
@@ -132,7 +132,7 @@ jobs:
                     TARGET_REPO: ${{ env.SPLIT_ORG }}/${{ env.SPLIT_REPO_PREFIX }}${{ matrix.package.repository }}
                     PUSH_TOKEN: ${{ secrets.SPLIT_TOKEN }}
                 run: |
-                    SHA=$(./splitsh-lite --prefix=${{ matrix.package.directory }} --target=refs/heads/split-${{ matrix.package.name }})
+                    SHA=$(./splitsh-lite --prefix=${{ matrix.package.directory }})
 
                     REMOTE_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${TARGET_REPO}.git"
 

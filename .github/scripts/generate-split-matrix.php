@@ -8,8 +8,8 @@ declare(strict_types=1);
  *
  * Output format:
  * [
- *   {"name": "core", "directory": "src/Sylius/Component/Core", "repository": "Core"},
- *   {"name": "core-bundle", "directory": "src/Sylius/Bundle/CoreBundle", "repository": "CoreBundle"},
+ *   {"directory": "src/Sylius/Component/Core", "repository": "Core"},
+ *   {"directory": "src/Sylius/Bundle/CoreBundle", "repository": "SyliusCoreBundle"},
  *   ...
  * ]
  */
@@ -27,7 +27,6 @@ if (is_dir($componentPath)) {
 
         $name = $dir->getFilename();
         $packages[] = [
-            'name' => strtolower($name),
             'directory' => 'src/Sylius/Component/' . $name,
             'repository' => $name,
         ];
@@ -44,7 +43,6 @@ if (is_dir($bundlePath)) {
 
         $name = $dir->getFilename();
         $packages[] = [
-            'name' => strtolower(preg_replace('/Bundle$/', '', $name)) . '-bundle',
             'directory' => 'src/Sylius/Bundle/' . $name,
             'repository' => 'Sylius' . $name,
         ];
@@ -61,14 +59,13 @@ if (is_dir($abstractionPath)) {
 
         $name = $dir->getFilename();
         $packages[] = [
-            'name' => strtolower($name) . '-abstraction',
             'directory' => 'src/Sylius/Abstraction/' . $name,
             'repository' => $name . 'Abstraction',
         ];
     }
 }
 
-// Sort by name for consistent ordering
-usort($packages, fn ($a, $b) => $a['name'] <=> $b['name']);
+// Sort by repository for consistent ordering
+usort($packages, fn ($a, $b) => $a['repository'] <=> $b['repository']);
 
 echo json_encode($packages, JSON_UNESCAPED_SLASHES);
