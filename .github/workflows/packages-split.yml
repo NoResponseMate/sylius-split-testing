@@ -39,10 +39,18 @@ jobs:
                             exit 1
                         fi
 
-                        # Tag takes priority for checkout, fall back to branch
+                        # Validate that specified ref exists
                         if [ -n "$TAG" ]; then
+                            if ! git ls-remote --tags origin "$TAG" | grep -q "$TAG"; then
+                                echo "::error::Tag '$TAG' does not exist."
+                                exit 1
+                            fi
                             CHECKOUT_REF="$TAG"
                         else
+                            if ! git ls-remote --heads origin "$BRANCH" | grep -q "$BRANCH"; then
+                                echo "::error::Branch '$BRANCH' does not exist."
+                                exit 1
+                            fi
                             CHECKOUT_REF="$BRANCH"
                         fi
                     elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
