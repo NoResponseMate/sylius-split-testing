@@ -9,11 +9,11 @@ on:
     workflow_dispatch:
         inputs:
             branch:
-                description: 'Branch to split from'
-                required: true
+                description: 'Branch to push to split repos. If tag also specified, tag is used for checkout.'
+                required: false
                 type: string
             tag:
-                description: 'Tag to create on split repositories (optional, leave empty for branch-only sync)'
+                description: 'Tag to checkout and push to split repos. At least one of branch/tag required.'
                 required: false
                 type: string
 
@@ -38,24 +38,31 @@ jobs:
                         BRANCH="${{ github.event.inputs.branch }}"
                         TAG="${{ github.event.inputs.tag }}"
 
-                        # Validate branch and tag match if tag is provided
+                        # Validate at least one is specified
+                        if [ -z "$BRANCH" ] && [ -z "$TAG" ]; then
+                            echo "::error::At least one of 'branch' or 'tag' must be specified."
+                            exit 1
+                        fi
+
+                        # Tag takes priority for checkout, fall back to branch
                         if [ -n "$TAG" ]; then
-                            TAG_BRANCH=$(echo "$TAG" | sed -E 's/^v?([0-9]+\.[0-9]+).*/\1/')
-                            if [ "$TAG_BRANCH" != "$BRANCH" ]; then
-                                echo "::error::Tag '$TAG' does not match branch '$BRANCH'. Expected tag to start with 'v$BRANCH'."
-                                exit 1
-                            fi
+                            CHECKOUT_REF="$TAG"
+                        else
+                            CHECKOUT_REF="$BRANCH"
                         fi
                     elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
                         TAG="${GITHUB_REF#refs/tags/}"
-                        BRANCH=$(echo "$TAG" | sed -E 's/^v?([0-9]+\.[0-9]+).*/\1/')
+                        BRANCH=""
+                        CHECKOUT_REF="$TAG"
                     else
                         BRANCH="${GITHUB_REF#refs/heads/}"
                         TAG=""
+                        CHECKOUT_REF="$BRANCH"
                     fi
 
                     echo "branch=$BRANCH" >> $GITHUB_OUTPUT
                     echo "tag=$TAG" >> $GITHUB_OUTPUT
+                    echo "checkout_ref=$CHECKOUT_REF" >> $GITHUB_OUTPUT
 
             -   name: Generate packages matrix
                 id: matrix
@@ -65,6 +72,7 @@ jobs:
         outputs:
             branch: ${{ steps.config.outputs.branch }}
             tag: ${{ steps.config.outputs.tag }}
+            checkout_ref: ${{ steps.config.outputs.checkout_ref }}
             packages: ${{ steps.matrix.outputs.packages }}
 
     split_packages:
@@ -81,7 +89,7 @@ jobs:
             -   uses: actions/checkout@v4
                 with:
                     fetch-depth: 0
-                    ref: ${{ needs.prepare.outputs.branch }}
+                    ref: ${{ needs.prepare.outputs.checkout_ref }}
                     persist-credentials: false
 
             -   name: Cache splitsh-lite
@@ -122,11 +130,15 @@ jobs:
 
                     REMOTE_URL="https://x-access-token:${PUSH_TOKEN}@github.com/${TARGET_REPO}.git"
 
-                    # Push branch
-                    git push "$REMOTE_URL" "$SHA:refs/heads/$TARGET_BRANCH" -f
+                    # Push branch if specified
+                    if [ -n "$TARGET_BRANCH" ]; then
+                        echo "Pushing to branch $TARGET_BRANCH"
+                        git push "$REMOTE_URL" "$SHA:refs/heads/$TARGET_BRANCH" -f
+                    fi
 
-                    # Push tag if provided
+                    # Push tag if specified
                     if [ -n "$TARGET_TAG" ]; then
+                        echo "Pushing tag $TARGET_TAG"
                         git tag -f "$TARGET_TAG" "$SHA"
                         git push "$REMOTE_URL" "refs/tags/$TARGET_TAG" -f
                     fi
