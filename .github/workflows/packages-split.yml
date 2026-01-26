@@ -138,10 +138,10 @@ jobs:
 
                     # Tag takes priority - if specified, push only the tag
                     if [ -n "$TARGET_TAG" ]; then
-                        echo "Pushing tag $TARGET_TAG"
+                        echo "Pushing tag $TARGET_TAG to $TARGET_REPO"
                         git tag -f "$TARGET_TAG" "$SHA"
                         git push "$REMOTE_URL" "refs/tags/$TARGET_TAG" -f
                     elif [ -n "$TARGET_BRANCH" ]; then
-                        echo "Pushing to branch $TARGET_BRANCH"
+                        echo "Pushing branch $TARGET_BRANCH to $TARGET_REPO"
                         git push "$REMOTE_URL" "$SHA:refs/heads/$TARGET_BRANCH" -f
                     fi
