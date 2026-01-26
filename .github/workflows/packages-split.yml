@@ -13,8 +13,8 @@ on:
                 type: string
 
 env:
-    # Organization/user for split repositories (change to 'Sylius' for production)
-    SPLIT_ORG: 'NoResponseMate'
+    # Organization/user for split repositories (defaults to current repo owner)
+    SPLIT_ORG: ${{ github.repository_owner }}
     # Repository prefix for split packages (set to empty string for production)
     SPLIT_REPO_PREFIX: 'split-'
 
